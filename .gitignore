@@ -1,15 +1,44 @@
-# Python
+# ---- Python ----
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
 *.egg-info/
+.eggs/
+build/
+dist/
 .venv/
 venv/
+env/
+ENV/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
 
-# 环境变量与密钥
+# ---- 环境变量与密钥（务必不要提交）----
 .env
+.env.*
+!.env.example
 *.key
 *.pem
+*.p12
+secrets/
+credentials*
 
-# 缓存/临时
-.pytest_cache/
+# ---- 日志与临时文件 ----
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
 .DS_Store
+Thumbs.db
+
+# ---- IDE ----
+.idea/
+.vscode/
+*.iml
