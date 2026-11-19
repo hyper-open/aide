@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>智能客服 Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: #f0f3f8; height: 100vh; display: flex; justify-content: center; }
+  .app { width: min(720px, 100%); height: 100vh; background: #fff; display: flex; flex-direction: column;
+         box-shadow: 0 0 24px rgba(0,0,0,.08); }
+  header { background: #1f2d4d; color: #fff; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: #2f9e6e; margin-left: auto; }
+  header .dot.bad { background: #c9527a; }
+  .msgs { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 82%; display: flex; gap: 8px; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .av { width: 30px; height: 30px; border-radius: 8px; flex: 0 0 30px; display: flex;
+        align-items: center; justify-content: center; font-size: 14px; }
+  .msg.user .av { background: #3b6fd4; color: #fff; }
+  .msg.bot .av { background: #2f9e6e; color: #fff; }
+  .bubble { background: #f5f7fb; padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.6;
+            white-space: pre-wrap; word-break: break-word; }
+  .msg.user .bubble { background: #e8f0fe; }
+  .bubble.typing { color: #8a97ad; font-style: italic; }
+  .cites { margin-top: 8px; font-size: 12px; }
+  .cites summary { cursor: pointer; color: #3b6fd4; padding: 3px 0; }
+  .cites .c { background: #f8fafd; border-left: 3px solid #3b6fd4; padding: 6px 9px; border-radius: 4px;
+              margin: 5px 0 0; color: #4a5a78; }
+  .meta { font-size: 11px; color: #8a97ad; margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { background: #eef4ff; color: #3b6fd4; padding: 1px 8px; border-radius: 10px; }
+  .pill.human { background: #fde9ef; color: #a83861; }
+  .pill.tool { background: #e6f7ef; color: #1a7a4f; }
+  .bar { border-top: 1px solid #e3e8f0; padding: 12px 16px; display: flex; gap: 8px; }
+  .bar input { flex: 1; border: 1px solid #dfe5f0; border-radius: 10px; padding: 10px 14px; font-size: 14px;
+               outline: none; font-family: inherit; }
+  .bar input:focus { border-color: #3b6fd4; }
+  .bar button { background: #3b6fd4; color: #fff; border: none; border-radius: 10px; padding: 0 18px;
+                font-size: 14px; cursor: pointer; }
+  .bar button:hover { background: #2f5cb8; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🤖 智能客服 Demo</h1>
+    <span class="dot" id="dot" title="知识库状态"></span>
+  </header>
+  <div class="msgs" id="msgs">
+    <div class="msg bot">
+      <div class="av">🤖</div>
+      <div class="bubble">你好！我是智能客服，可以回答产品、技术、公司制度相关问题。试试：「年假有几天？」「退款政策是怎样的？」「我要转人工」</div>
+    </div>
+  </div>
+  <div class="bar">
+    <input id="q" placeholder="输入问题，回车发送…" />
+    <button id="send">发送</button>
+  </div>
+</div>
+<script>
+const msgs = document.getElementById('msgs');
+const qEl = document.getElementById('q');
+const dot = document.getElementById('dot');
+const history = [];   // [{sender, content:{text}}]
+
+function esc(s){ return (s||'').replace(/[<>&]/g, c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])); }
+function scroll(){ msgs.scrollTop = msgs.scrollHeight; }
+
+async function checkHealth(){
+  try {
+    const r = await fetch('/v1/rag/health');
+    dot.className = 'dot' + (r.ok ? '' : ' bad');
+  } catch(e){ dot.className = 'dot bad'; }
+}
+
+function renderCitations(bubbleEl, cites){
+  if (!cites || !cites.length) return;
+  const det = document.createElement('details');
+  det.className = 'cites';
+  det.innerHTML = `<summary>📎 参考来源 (${cites.length})</summary>` +
+    cites.map(c=>`<div class="c"><b>[${c.idx}]</b> ${esc(c.title||'')} — ${esc((c.snippet||'').slice(0,100))}</div>`).join('');
+  bubbleEl.appendChild(det);
+}
+
+async function send(){
+  const q = qEl.value.trim();
+  if (!q) return;
+  qEl.value = '';
+  addUser(q);
+  history.push({sender:'user', content:{text:q}});
+
+  const {bubble, wrap} = addBot();
+  let answerText = '';
+  let needHuman = false, reason = '', paradigm = '';
+  let usedTool = '';
+  let lastCites = null;
+
+  const resp = await fetch('/v1/chat/stream', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({question:q, history: history.slice(-7, -1)})
+  });
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  bubble.className = 'bubble';
+  bubble.textContent = '';
+
+  while (true) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, {stream:true});
+    const parts = buf.split('\n\n');
+    buf = parts.pop();
+    for (const part of parts) {
+      let event = 'message', data = '';
+      for (const line of part.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      if (!data) continue;
+      let obj; try { obj = JSON.parse(data); } catch(e){ continue; }
+      if (event === 'citations') {
+        lastCites = obj.citations;   // 暂存，等 final 覆盖
+      } else if (event === 'citations_final') {
+        lastCites = obj.citations;
+      } else if (event === 'delta') {
+        answerText += obj.content || '';
+        // 文字在引用之前显示：用一个文本节点
+        let txt = bubble.querySelector('.txt');
+        if (!txt) { txt = document.createElement('span'); txt.className='txt'; bubble.insertBefore(txt, bubble.firstChild); }
+        txt.textContent = answerText;
+        scroll();
+      } else if (event === 'done') {
+        needHuman = !!obj.need_human; reason = obj.reason || ''; paradigm = obj.paradigm || '';
+        usedTool = obj.tool || usedTool;
+      } else if (event === 'tool') {
+        usedTool = obj.tool || '';
+      } else if (event === 'error') {
+        answerText += `\n[错误] ${obj.message}`;
+        let txt = bubble.querySelector('.txt');
+        if (!txt) { txt = document.createElement('span'); txt.className='txt'; bubble.insertBefore(txt, bubble.firstChild); }
+        txt.textContent = answerText;
+      }
+    }
+  }
+  // 引用以 citations_final（按答案实际引用过滤）为准
+  if (lastCites && lastCites.length) renderCitations(bubble, lastCites);
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  if (paradigm) meta.innerHTML += `<span class="pill">${esc(paradigm)}</span>`;
+  if (usedTool) meta.innerHTML += `<span class="pill tool">🔧 ${esc(usedTool)}</span>`;
+  if (needHuman) meta.innerHTML += `<span class="pill human">转人工 · ${esc(reason)}</span>`;
+  bubble.appendChild(meta);
+
+  history.push({sender:'bot', content:{text:answerText}});
+  scroll();
+}
+
+function addUser(text){
+  const d = document.createElement('div');
+  d.className = 'msg user';
+  d.innerHTML = `<div class="av">🙋</div><div class="bubble">${esc(text)}</div>`;
+  msgs.appendChild(d); scroll();
+}
+function addBot(){
+  const wrap = document.createElement('div');
+  wrap.className = 'msg bot';
+  wrap.innerHTML = `<div class="av">🤖</div><div class="bubble typing">思考中…</div>`;
+  msgs.appendChild(wrap); scroll();
+  return {wrap, bubble: wrap.querySelector('.bubble')};
+}
+
+document.getElementById('send').onclick = send;
+qEl.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+checkHealth();
+</script>
+</body>
+</html>
