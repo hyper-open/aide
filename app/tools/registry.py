@@ -1,8 +1,8 @@
 """工具注册表：定义智能客服可调用的业务工具及其参数。
 
 工具分两类数据源：
-- mock_backend：本地模拟（订单/物流/退款/工单），用于演示。
-- wanbao_client：wanbao（万宝AI助手）真实业务（充值订单/账户/流水/调用记录），
+- mock_backend：本地内存模拟（物流/工单），用于无外部依赖的演示。
+- billing_client：业务后台真实接口（充值订单/账户/流水/套餐/下单），
   通过会话透传的用户 token 鉴权（查"当前用户"）。
 
 执行约定：
@@ -15,7 +15,7 @@ import inspect
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from app.integrations import wanbao_client as wb
+from app.integrations import billing_client as billing
 from app.tools import mock_backend as backend
 
 
@@ -27,7 +27,7 @@ class Tool:
     require: list[str] = field(default_factory=list)
     fn: Callable[..., dict] | None = None
     needs_token: bool = False       # 是否需要注入 ctx["token"]
-    source: str = "mock"            # mock / wanbao
+    source: str = "mock"            # mock / billing
 
     def to_spec(self) -> dict:
         props = {k: {"type": "string", "description": v} for k, v in self.params.items()}
@@ -43,62 +43,62 @@ class Tool:
 
 # ---------------- 工具定义 ----------------
 TOOLS: dict[str, Tool] = {
-    # ---- 商户真实：wanbao（需 token）----
+    # ---- 业务后台（billing，需 token）----
     "get_my_orders": Tool(
         name="get_my_orders",
-        description="查询当前用户的充值/购买订单记录（在万宝AI助手里买积分包的订单）。用户问“我的订单/充值记录/买了什么/订单状态”时使用。",
+        description="查询当前用户的充值/购买订单记录（购买积分包的订单）。用户问“我的订单/充值记录/买了什么/订单状态”时使用。",
         params={"limit": "返回条数，默认10"},
         require=[],
-        fn=wb.wanbao_client.list_orders,
+        fn=billing.billing_client.list_orders,
         needs_token=True,
-        source="wanbao",
+        source="billing",
     ),
     "get_my_balance": Tool(
         name="get_my_balance",
         description="查询当前用户的账户余额与积分配额（剩余积分、已用积分、余额）。用户问“我还有多少积分/余额/额度”时使用。",
         params={},
         require=[],
-        fn=wb.wanbao_client.get_account,
+        fn=billing.billing_client.get_account,
         needs_token=True,
-        source="wanbao",
+        source="billing",
     ),
     "get_my_transactions": Tool(
         name="get_my_transactions",
         description="查询当前用户的积分流水（充值/消耗/退款/签到奖励等交易记录）。用户问“我的积分流水/消费记录/扣了多少积分”时使用。",
         params={"limit": "返回条数，默认10"},
         require=[],
-        fn=wb.wanbao_client.list_transactions,
+        fn=billing.billing_client.list_transactions,
         needs_token=True,
-        source="wanbao",
+        source="billing",
     ),
     "get_my_invocations": Tool(
         name="get_my_invocations",
         description="查询当前用户最近的 AI 工具调用记录。用户问“我最近用过哪些工具/调用记录”时使用。",
         params={"size": "返回条数，默认5"},
         require=[],
-        fn=wb.wanbao_client.list_invocations,
+        fn=billing.billing_client.list_invocations,
         needs_token=True,
-        source="wanbao",
+        source="billing",
     ),
     "list_packages": Tool(
         name="list_packages",
         description="查询可充值的积分套餐列表（套餐名、积分、价格）。用户问“有哪些套餐/怎么充值/套餐价格”时使用。",
         params={},
         require=[],
-        fn=wb.wanbao_client.list_packages,
-        source="wanbao",
+        fn=billing.billing_client.list_packages,
+        source="billing",
     ),
     "recharge": Tool(
         name="recharge",
         description="为当前用户创建充值订单（购买积分套餐）。用户要充值/购买积分套餐时使用。参数 package_id 为套餐ID；若用户未指明套餐，应先查询套餐再确认。",
         params={"package_id": "套餐ID（数字）", "platform": "平台 android/ios，默认android"},
         require=["package_id"],
-        fn=wb.wanbao_client.create_recharge,
+        fn=billing.billing_client.create_recharge,
         needs_token=True,
-        source="wanbao",
+        source="billing",
     ),
 
-    # ---- 演示：mock 电商类（保留，用于无 wanbao 场景演示）----
+    # ---- 演示：mock 电商类（保留，用于无外部业务后端时的演示）----
     "get_logistics": Tool(
         name="get_logistics",
         description="（演示）查询电商订单的物流/快递进度。",
@@ -135,7 +135,7 @@ async def run_tool(name: str, args: dict[str, Any], ctx: dict | None = None) -> 
     ctx = ctx or {}
     if tool.needs_token and not ctx.get("token"):
         return {"found": False, "error": "no_token",
-                "message": "该功能需要登录万宝账号，请在小程序/APP 内使用客服。"}
+                "message": "该功能需要登录账号，请在客户端内使用客服。"}
 
     sig = inspect.signature(tool.fn)
     kwargs = {k: v for k, v in (args or {}).items() if k in sig.parameters}

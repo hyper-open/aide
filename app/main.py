@@ -13,9 +13,9 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.chat import router as chat_router
+from app.integrations.billing_client import billing_client
 from app.integrations.llm_client import llm_client
 from app.integrations.rag_client import rag_client
-from app.integrations.wanbao_client import wanbao_client
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     yield
     await rag_client.aclose()
     await llm_client.aclose()
-    await wanbao_client.aclose()
+    await billing_client.aclose()
 
 
 app = FastAPI(title="Aide · 智客云 智能客服", version="0.1.0", lifespan=lifespan)

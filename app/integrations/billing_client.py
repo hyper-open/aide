@@ -1,16 +1,20 @@
-"""wanbao（万宝AI助手）业务适配层。
+"""业务后台（billing）适配层。
 
-职责：把 wanbao 后台的「用户侧」接口包装成客服工具可用的能力。
+职责：把业务后台的「用户侧」接口包装成客服工具可用的能力。
 - 订单：查用户充值/购买记录（计费订单，非电商物流）
-- 余额：账户余额 + 积分配额
-- 流水：积分充值/消耗/退款等交易流水
+- 余额：账户余额 + 配额
+- 流水：充值/消耗/退款等交易流水
+- 套餐：可购买的套餐列表
+- 充值：创建充值订单（写操作，应在用户二次确认后调用）
 
 鉴权模式（推荐 token 透传）：
-    客服会话携带「当前用户的 wanbao JWT」，适配层用它调用 wanbao 用户接口
+    客服会话携带「当前用户的 JWT」，适配层用它调用业务后台的用户接口
     （/api/billing/* 均为"查自己"，天然按用户隔离，无需额外身份映射）。
 
 所有方法在成功时返回 {"found": True, ...}，失败/无凭证返回 {"found": False, "error": ...}
 以便工具层/编排层统一兜底。
+
+接入自己的业务系统时，只需替换本文件里的端点与字段映射，工具层无需改动。
 """
 from __future__ import annotations
 
@@ -19,14 +23,14 @@ import os
 import httpx
 
 
-class WanbaoError(Exception):
+class BillingError(Exception):
     pass
 
 
-class WanbaoClient:
+class BillingClient:
     def __init__(self, base_url: str | None = None):
-        self.base_url = (base_url or os.getenv("WANBAO_BASE_URL", "http://127.0.0.1:8001")).rstrip("/")
-        self.timeout = float(os.getenv("WANBAO_TIMEOUT", "15"))
+        self.base_url = (base_url or os.getenv("BILLING_BASE_URL", "http://127.0.0.1:8001")).rstrip("/")
+        self.timeout = float(os.getenv("BILLING_TIMEOUT", "15"))
         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout)
 
     async def aclose(self) -> None:
@@ -54,7 +58,7 @@ class WanbaoClient:
             err = data["_error"]
             if err == "no_token":
                 return {"found": False, "error": "no_token",
-                        "message": "需要先登录 wanbao 账号才能查询，请在小程序/APP 内打开客服。"}
+                        "message": "需要先登录账号才能查询，请在客户端内打开客服。"}
             if err == "unauthorized":
                 return {"found": False, "error": "unauthorized",
                         "message": "登录状态已失效，请重新登录后再试。"}
@@ -125,7 +129,7 @@ class WanbaoClient:
         """
         if not token:
             return {"found": False, "error": "no_token",
-                    "message": "充值需要先登录万宝账号，请在小程序/APP 内使用客服。"}
+                    "message": "充值需要先登录账号，请在客户端内使用客服。"}
         try:
             r = await self._client.post(
                 "/api/billing/recharge/create",
@@ -148,4 +152,4 @@ class WanbaoClient:
             return {"found": False, "error": f"http_error: {e}", "message": "充值时出了点问题，请稍后再试。"}
 
 
-wanbao_client = WanbaoClient()
+billing_client = BillingClient()

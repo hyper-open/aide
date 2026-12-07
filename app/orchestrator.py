@@ -78,7 +78,7 @@ def _fmt_tool_answer(tool_name: str, res: dict) -> str:
             return res["message"]
         return "查询时出了点小问题，请稍后再试，或回复「转人工」由人工协助。"
 
-    # ---- wanbao 真实业务 ----
+    # ---- 业务后台（billing）----
     if tool_name == "get_my_orders":
         if not res.get("found"):
             return res.get("message") or "未查询到订单记录。"
@@ -279,7 +279,7 @@ async def _handle_recharge(text: str, *, token: str | None,
 
     # 需 token（写操作）
     if not token:
-        return Outcome(answer="充值需要先登录万宝账号，请在小程序/APP 内使用客服。",
+        return Outcome(answer="充值需要先登录账号，请在客户端内使用客服。",
                        reason="recharge_need_login")
 
     pid = _detect_package(text)

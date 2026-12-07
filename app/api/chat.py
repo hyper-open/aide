@@ -34,8 +34,8 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     # 前端可传最近若干轮作为上下文（若服务端已有会话则优先服务端）
     history: list[dict] = Field(default_factory=list)
-    # wanbao 用户登录态 token（用于查询该用户的充值订单/余额/流水等）
-    wanbao_token: str | None = None
+    # 当前用户的登录态 token（用于查询该用户的订单/余额/流水等）
+    user_token: str | None = None
 
 
 def _ok(data: Any) -> dict:
@@ -89,7 +89,7 @@ async def chat(req: ChatRequest, x_tenant_id: str = Header(default="default")):
     history = _effective_history(key, req.history)
 
     out = await answer(rag_client, req.question, history=history, llm=llm_client,
-                       tenant=x_tenant_id, token=req.wanbao_token, session_key=key)
+                       tenant=x_tenant_id, token=req.user_token, session_key=key)
 
     # 持久化本轮对话
     if key:
@@ -120,7 +120,7 @@ async def chat_stream(req: ChatRequest, x_tenant_id: str = Header(default="defau
     async def gen():
         # 充值二次确认流程优先（复用编排层的非流式逻辑）
         from app.orchestrator import _handle_recharge
-        charge = await _handle_recharge(req.question, token=req.wanbao_token, session_key=key)
+        charge = await _handle_recharge(req.question, token=req.user_token, session_key=key)
         if charge is not None:
             for ch in charge.answer:
                 yield _sse("delta", {"content": ch})
@@ -147,7 +147,7 @@ async def chat_stream(req: ChatRequest, x_tenant_id: str = Header(default="defau
 
         if intent and intent.kind == "tool" and intent.tool_name:
             res = await run_tool(intent.tool_name, intent.args,
-                                 {"token": req.wanbao_token, "tenant": x_tenant_id})
+                                 {"token": req.user_token, "tenant": x_tenant_id})
             ans = _fmt_tool_answer(intent.tool_name, res)
             yield _sse("tool", {"tool": intent.tool_name, "result": res})
             for ch in ans:

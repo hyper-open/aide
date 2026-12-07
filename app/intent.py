@@ -35,33 +35,30 @@ def rule_intent(text: str) -> IntentResult | None:
     if any(h in low for h in _HUMAN):
         return IntentResult(kind="human", reason="rule:human")
 
-    # ---- wanbao 业务（无需订单号，查"当前用户"）----
+    # ---- 业务后台（无需订单号，查"当前用户"）----
     # 注意判断顺序：先具体（流水/订单/调用记录），再泛化（余额），避免误判。
     # 查可充值套餐（只读，无需 token）；"升级/记录"不归此，避免误判
     if "套餐" in low and "记录" not in low and "升级" not in low:
         return IntentResult("tool", "list_packages", {}, "rule:list_packages")
     # 积分流水/消费记录
     if any(k in low for k in ("流水", "消费记录", "扣了多少", "积分记录", "充值记录明细")):
-        return IntentResult("tool", "get_my_transactions", {}, "rule:wanbao_tx")
+        return IntentResult("tool", "get_my_transactions", {}, "rule:billing_tx")
     # 充值/购买订单
     if any(k in low for k in ("我的订单", "充值记录", "买了什么", "订单记录", "充值订单",
                               "订单状态", "查订单", "我的充值", "订单")):
-        return IntentResult("tool", "get_my_orders", {}, "rule:wanbao_orders")
+        return IntentResult("tool", "get_my_orders", {}, "rule:billing_orders")
     # 工具调用记录
     if any(k in low for k in ("调用记录", "用过哪些工具", "工具记录", "使用记录")):
-        return IntentResult("tool", "get_my_invocations", {}, "rule:wanbao_invocations")
+        return IntentResult("tool", "get_my_invocations", {}, "rule:billing_invocations")
     # 余额/积分/额度（收窄：需明确问"多少/余额/额度/剩"）
     if any(k in low for k in ("余额", "多少积分", "积分剩", "剩余积分", "额度", "还剩", "还有多少")):
-        return IntentResult("tool", "get_my_balance", {}, "rule:wanbao_balance")
+        return IntentResult("tool", "get_my_balance", {}, "rule:billing_balance")
 
     oid = _extract_order_id(text)
     # 物流（演示 mock）
     if any(k in low for k in ("物流", "快递", "到哪", "到货", "配送", "什么时候到", "发货")):
         if oid:
             return IntentResult("tool", "get_logistics", {"order_id": oid}, "rule:logistics+id")
-    return None
-    if any(k in low for k in ("订单", "买了什么", "我的订单", "订单详情")) and oid:
-        return IntentResult("tool", "get_my_orders", {}, "rule:order")
     return None
 
 
