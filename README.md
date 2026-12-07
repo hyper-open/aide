@@ -1,94 +1,277 @@
 # Aide · 智客云
 
-[![GitLab](https://img.shields.io/badge/GitLab-hyper--business%2Fchatbot--ai-FC6D26?logo=gitlab&logoColor=white)](https://gitlab.com/hyper-business/chatbot-ai)
-[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-Private-lightgrey)](#)
+English | [中文](README.zh.md)
 
-> **Aide（智客云）** —— 基于 RAG 知识库 + 大模型的 AI 客服系统：知识问答、引用溯源、业务工具调用、意图路由、转人工、流式输出、会话持久化与多租户，一体化的"AI 优先、人工兜底"全渠道客服底座。
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Docker](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 
-把本地 Docker 里的 **Agentic RAG 知识库**（`rag-app`）包装成可运行的智能客服：
-知识问答 + 引用溯源 + **工具调用（查订单/物流/退款/建工单）** + 意图路由 + 转人工 + 流式输出 + **会话持久化** + **多租户**。
+> An **AI-first, human-fallback** customer-service layer: RAG answers with citations,
+> intent routing, business tool calls, two-step confirmation for write actions,
+> human handoff, SSE streaming, and multi-tenant server-side sessions.
 
-## 架构
+Aide is a compact FastAPI service that sits between a chat surface and two things you
+already have: a **RAG knowledge base** and an **OpenAI-compatible LLM endpoint**. It turns
+raw retrieval into support semantics — decide whether the user wants knowledge, an account
+lookup, or a human; call the right tool; keep the conversation; and hand off cleanly when
+confidence drops.
+
+## What it is (and isn't)
+
+- **Is**: a runnable reference implementation of the orchestration layer, with a built-in
+  web widget, a tool registry, a billing adapter you can replace, and a documented RAG contract.
+- **Isn't**: a turnkey product. The RAG service, the LLM gateway and the business backend are
+  **external dependencies** and are not included. Without them the service still starts, but
+  knowledge answers degrade to a human handoff and account tools return a friendly prompt.
+
+## Features
+
+- **Knowledge answers with citations** — streams the answer and only keeps the sources the
+  model actually cited (`citations_final`).
+- **Business tool calls** — order history, balance, transactions, tool-usage records, package
+  list, and recharge ordering; plus demo logistics and ticket tools.
+- **Two-step confirmation for writes** — `recharge` stores a pending action per session and
+  only creates the order after the user replies "confirm"; "cancel" clears it.
+- **Two-layer intent routing** — a deterministic keyword/regex fast path first, then LLM
+  function calling, so common requests never depend on model latency or variance.
+- **Human handoff** — explicit requests, complaint wording, low-confidence/refused RAG
+  answers, and RAG outages all transfer to a human with a reason code.
+- **SSE streaming** — `citations` → `delta`* → `citations_final` → `done`, with a `tool`
+  event ahead of tool answers.
+- **Server-side sessions** — Redis-backed multi-turn context keyed by tenant and session,
+  automatic in-process fallback when Redis is unavailable.
+- **Multi-tenant by header** — `X-Tenant-Id` isolates session keys and tool context.
+- **Built-in widget** — a single-file chat UI at `/` for trying the whole loop.
+
+## Architecture
 
 ```
-浏览器 Widget ──HTTP/SSE──▶ 本服务(FastAPI:8010)
-                                 │  app/api/chat.py         接口层（tenant / session）
-                                 │  app/orchestrator.py     编排：意图→工具/知识/转人工
-                                 │  app/intent.py           意图识别（规则 + LLM function-calling）
-                                 │  app/tools/              工具注册表 + mock 业务后端
-                                 │  app/session/store.py    Redis 会话持久化
-                                 │  app/integrations/        rag_client / llm_client
-                                 ▼
-        rag-app 知识库(:8001)   +   LLM 网关(:8317)   +   Redis
+Browser widget (app/static/index.html)
+        │  HTTP / SSE
+        ▼
+Aide · FastAPI :8010
+  ├─ app/api/chat.py         routes · X-Tenant-Id · session key
+  ├─ app/orchestrator.py     recharge → intent → tool / RAG / human
+  ├─ app/intent.py           rule fast path → LLM function calling
+  ├─ app/tools/registry.py   tool registry (billing + mock)
+  ├─ app/session/store.py    Redis sessions (memory fallback)
+  └─ app/integrations/       rag_client · llm_client · billing_client
+        │                    │                      │
+        ▼                    ▼                      ▼
+   RAG service          LLM gateway            billing backend
+   :8001                :8317/v1               (optional)
 ```
 
-## 启动
+## Requirements
 
-### 方式 A：本地 venv
+- Python **3.11+**, or Docker with Compose
+- An **OpenAI-compatible** chat-completions endpoint (`base_url`, key, model name)
+- Optional: a RAG service implementing the contract below (otherwise knowledge answers fall
+  back to human handoff)
+- Optional: Redis (sessions fall back to in-process memory without it)
+
+## Quick start
+
+### Docker Compose
+
 ```bash
-.venv/bin/pip install -r requirements.txt
-# 需要 LLM key（可复用 rag-app 的 key）
-export LLM_API_KEY=sk-xxx
-export LLM_BASE_URL=http://127.0.0.1:8317/v1
-export RAG_BASE_URL=http://127.0.0.1:8001
-export REDIS_URL=redis://127.0.0.1:6379/0
-.venv/bin/uvicorn app.main:app --port 8010
-# 打开 http://127.0.0.1:8010
-```
-
-### 方式 B：Docker Compose
-```bash
-cp .env.example .env    # 填入 LLM_API_KEY
+cp .env.example .env      # then set LLM_API_KEY
 docker compose up -d --build
 # http://127.0.0.1:8010
 ```
 
-## 接口
+Compose starts the service plus a private Redis. It reaches the RAG service, LLM gateway and
+billing backend on the host via `host.docker.internal`.
 
-| 方法 | 路径 | 说明 |
+### Local virtualenv
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+export LLM_API_KEY=sk-xxx
+export LLM_BASE_URL=http://127.0.0.1:8317/v1
+export RAG_BASE_URL=http://127.0.0.1:8001
+export REDIS_URL=redis://127.0.0.1:6379/0
+
+uvicorn app.main:app --port 8010
+# http://127.0.0.1:8010
+```
+
+## Configuration
+
+All settings are read from the environment at import time.
+
+| Variable | Default | Purpose |
 |---|---|---|
-| POST | `/v1/chat` | 一次性问答：`answer/citations/need_human/tool/tool_result/dept/session_id` |
-| POST | `/v1/chat/stream` | SSE 流式：`citations`→`delta`*→`citations_final`→`done`；工具时先发 `tool` |
-| GET | `/v1/tools` | 可用工具列表 |
-| DELETE | `/v1/session/{id}` | 清空会话 |
-| GET | `/v1/rag/health` | 知识库健康 |
-| GET | `/healthz` | 本服务健康（含 session backend） |
-| GET | `/` | 内置网页 Widget |
+| `RAG_BASE_URL` | `http://127.0.0.1:8001` | Knowledge base service |
+| `RAG_TIMEOUT` | `60` | RAG request timeout (seconds) |
+| `LLM_BASE_URL` | `http://127.0.0.1:8317/v1` | OpenAI-compatible gateway base URL |
+| `LLM_API_KEY` | *(empty)* | Sent as `Authorization: Bearer …` when set |
+| `LLM_MODEL` | `deepseek-v4-flash` | Model name for intent detection |
+| `LLM_TIMEOUT` | `30` | LLM request timeout (seconds) |
+| `REDIS_URL` | `redis://127.0.0.1:6379/0` | Session store; falls back to memory |
+| `BILLING_BASE_URL` | `http://127.0.0.1:8001` | Optional business backend |
+| `BILLING_TIMEOUT` | `15` | Billing request timeout (seconds) |
 
-**多租户**：请求头 `X-Tenant-Id`（默认 `default`）。
-**会话**：请求体 `session_id`；服务端按 `tenant:session` 存 Redis，多轮上下文自动续接。
+## External service contracts
 
-请求示例：
+### RAG service
+
+Aide calls these paths relative to `RAG_BASE_URL`:
+
+| Method | Path | Used for |
+|---|---|---|
+| `GET` | `/health` | `/v1/rag/health` and the widget status dot |
+| `POST` | `/api/chat` | One-shot knowledge answer |
+| `POST` | `/api/chat/stream` | SSE knowledge answer |
+| `GET` | `/api/search` | Retrieval (client helper, not wired to a route) |
+| `POST` | `/api/ingest/text`, `/api/ingest/file` | Ingestion helpers |
+| `GET` | `/api/documents`, `POST /api/feedback` | Admin helpers |
+
+`POST /api/chat` request and response:
+
+```jsonc
+// request
+{ "question": "...", "dept": "product|tech|company|null", "paradigm": null, "history": [] }
+
+// response
+{
+  "answer": "…",
+  "citations": [{ "idx": 1, "title": "…", "snippet": "…" }],
+  "refused": false,
+  "paradigm": "hybrid",
+  "route_reason": "answered"
+}
+```
+
+`POST /api/chat/stream` must emit SSE frames whose `data` is JSON with a `type`:
+
+```
+data: {"type":"citations","citations":[...]}
+data: {"type":"delta","content":"…"}
+data: {"type":"citations_final","citations":[...]}
+data: {"type":"done","paradigm":"hybrid"}
+```
+
+`refused: true` is treated as low confidence and escalates to a human.
+
+### LLM gateway
+
+Standard `POST {LLM_BASE_URL}/chat/completions` with `tools` / `tool_choice: "auto"`.
+Function calling is used only for intent detection and tool selection; answers come from the
+RAG service or from tool-result templates.
+
+### Billing backend (optional)
+
+Token-authenticated "self" endpoints, called with `Authorization: Bearer <user_token>`:
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/billing/orders?limit=` |
+| `GET` | `/api/billing/account/me` |
+| `GET` | `/api/billing/transactions?limit=` |
+| `GET` | `/api/agent/records?size=` |
+| `GET` | `/api/billing/packages` *(public)* |
+| `POST` | `/api/billing/recharge/create` |
+
+Replace `app/integrations/billing_client.py` with your own endpoints and field mapping; the
+tool layer does not need to change.
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/v1/chat` | One-shot answer: `answer/citations/need_human/reason/tool/tool_result/session_id` |
+| `POST` | `/v1/chat/stream` | SSE stream: `citations` → `delta`* → `citations_final` → `done`; `tool` before tool answers |
+| `GET` | `/v1/tools` | Registered tools |
+| `DELETE` | `/v1/session/{session_id}` | Clear a session |
+| `GET` | `/v1/rag/health` | Knowledge base health |
+| `GET` | `/healthz` | Service health, including session backend |
+| `GET` | `/` | Built-in web widget |
+
+`/v1/chat` and `/v1/tools` wrap payloads as `{"code": 0, "message": "ok", "data": …}`.
+`/healthz` returns `{"ok": true, "session_backend": "redis|memory"}`.
+
+Request body:
+
+```jsonc
+{
+  "question": "订单 12345 到哪了？",
+  "session_id": "s1",        // optional; omit to disable persistence
+  "history": [],              // used only when the server has no saved session
+  "user_token": "<jwt>"       // optional; required by account tools
+}
+```
+
 ```bash
 curl -X POST http://127.0.0.1:8010/v1/chat \
-  -H 'Content-Type: application/json' -H 'X-Tenant-Id: t1' \
-  -d '{"question":"订单12345的物流到哪了？","session_id":"s1"}'
+  -H 'Content-Type: application/json' \
+  -H 'X-Tenant-Id: t1' \
+  -d '{"question":"查一下我的订单","session_id":"s1"}'
 ```
 
-## 能力说明
+Sessions are stored per tenant as `cs:{tenant}:{session_id}`; the last 12 messages are kept
+with a one-day TTL. A pending write action is stored separately for 5 minutes.
 
-- **意图识别**：规则快通道（关键词 + 订单号正则）优先；未命中走 LLM function-calling。
-- **工具（wanbao 真实）**：`get_my_orders / get_my_balance / get_my_transactions / get_my_invocations`（需 `wanbao_token`）。
-- **工具（演示 mock）**：`get_order / get_logistics / get_refund_status / create_ticket / list_tickets`（mock 后端，替换 `app/tools/mock_backend.py` 即可接真实 API）。
-- **知识问答**：调 RAG，带引用；拒答/低置信转人工；消费 `citations_final` 保证引用只含实际用到的来源。
-- **降级**：RAG 不可用 → 兜底 + 转人工；Redis 不可用 → 会话降级内存。
+## Tools
 
-## 目录
+| Tool | Source | Auth | Description |
+|---|---|---|---|
+| `get_my_orders` | billing | token | User's purchase/recharge orders |
+| `get_my_balance` | billing | token | Balance and remaining quota |
+| `get_my_transactions` | billing | token | Quota/transaction history |
+| `get_my_invocations` | billing | token | Recent AI tool-usage records |
+| `list_packages` | billing | — | Purchasable packages |
+| `recharge` | billing | token | Create a recharge order (confirmed first) |
+| `get_logistics` | mock | — | Demo shipment tracking (order `12345` / `67890`) |
+| `create_ticket` | mock | — | Create an after-sales ticket |
+
+Add a tool by registering a `Tool` in `app/tools/registry.py`; its JSON schema is derived
+from the `params` field and exposed to the LLM automatically.
+
+## Project layout
+
 ```
 app/
-  api/chat.py            接口层
-  orchestrator.py        编排
-  intent.py              意图识别
-  tools/                 工具注册表 + mock 后端
-  session/store.py       Redis 会话
-  integrations/          rag_client / llm_client
-  static/index.html      网页 Widget
-docs/                    方案文档 + 任务拆解
+  main.py                 FastAPI app and lifespan
+  config.py               RAG settings
+  api/chat.py             routes, tenant header, SSE stream
+  orchestrator.py         intent → tool / RAG / human, recharge flow
+  intent.py               rule fast path + LLM function calling
+  tools/registry.py       tool registry and executor
+  tools/mock_backend.py   in-memory demo data
+  session/store.py        Redis session store, memory fallback
+  integrations/           rag_client / llm_client / billing_client
+  static/index.html       single-file web widget
+docs/
+  design.md               full design notes (in Chinese)
+ROADMAP.md                planned work
 ```
 
-## 已知局限 / 下一步
-- 工具后端为 mock，需接真实业务 API。
-- 未接真实人工坐席台、微信渠道、运营后台。
-- 见 `docs/任务拆解清单.md`。
+## Known limitations
+
+- The RAG service, LLM gateway and billing backend live outside this repository.
+- `X-Tenant-Id` is **trusted, not authenticated**, and CORS is not configured. Put the
+  service behind your own gateway; do not expose it directly.
+- Tool answers are rendered from templates, not re-written by the LLM.
+- Knowledge-partition routing (`product/tech/company`) and recharge package hints are demo
+  heuristics; move them to configuration for production.
+- Text only — no WeChat/enterprise channels, no agent console, no admin UI.
+- No automated tests yet.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md). Near-term: real channel adapters, an agent console, an admin
+back-end, an evaluation set, and LLM-polished tool answers.
+
+## Contributing
+
+Issues and pull requests are welcome. For behavior changes, open an issue first so the
+approach can be agreed on. Keep the RAG/LLM/billing boundaries intact — the point of this
+repo is that the orchestration layer stays replaceable at each edge.
+
+## License
+
+[MIT](LICENSE)

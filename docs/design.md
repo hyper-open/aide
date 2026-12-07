@@ -1,6 +1,6 @@
 # 智能客服（SaaS 多渠道）详细方案
 
-> 版本：v1.0 · 状态：待评审 · 日期：2026-11-19
+> 版本：v1.1 · 状态：设计稿 · 日期：2026-11-19（2026-12 整理入公开仓库）
 > 技术栈：Python + FastAPI + 向量库（pgvector / Milvus）+ LLM（可切换云/私有化）
 > 形态：SaaS 多租户，接入网页、微信（公众号/企微/小程序）、APP(H5/SDK)
 > 目标：以 RAG 知识问答为核心，配合意图路由、工单流转、人工坐席接管，形成"AI 优先、人工兜底"的全渠道客服体系。
@@ -466,9 +466,11 @@ User → Gateway(校验/去重) → MQ → Orchestrator
 2. 用真实未命中问题驱动知识补齐与提示优化，形成"数据飞轮"。
 3. 再逐步叠加工具调用、多渠道、语音与私有化，避免一次性铺大摊子。
 
-### 15.1 当前落地进展（chatbot-ai Demo）
+### 15.1 当前落地进展（Aide Demo）
 - [x] 接入 Docker 版 Agentic RAG 知识库（`/api/chat` + `/api/chat/stream`）。
 - [x] 引用溯源 + 流式输出 + `citations_final` 引用过滤。
 - [x] 意图路由（product/tech/company 知识分区）+ 转人工判断。
-- [x] **工具调用**：查订单 / 查物流 / 退款进度 / 建工单（规则 + LLM function-calling 双层意图识别，mock 后端可替换为真实 API）。
-- [ ] 会话持久化（Redis）、多租户、渠道接入、docker 化 —— 见任务清单。
+- [x] **工具调用**：查订单 / 查物流 / 建工单（规则 + LLM function-calling 双层意图识别，
+  业务后台通过 `app/integrations/billing_client.py` 适配，mock 后端可替换为真实 API）。
+- [x] 会话持久化（Redis，不可用时降级内存）、多租户、Docker 化。
+- [ ] 渠道接入（网页独立 Widget、微信公众号/企微）、坐席工作台、运营后台 —— 见 `ROADMAP.md`。
