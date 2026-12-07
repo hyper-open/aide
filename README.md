@@ -272,6 +272,14 @@ Issues and pull requests are welcome. For behavior changes, open an issue first 
 approach can be agreed on. Keep the RAG/LLM/billing boundaries intact — the point of this
 repo is that the orchestration layer stays replaceable at each edge.
 
+## Contact
+
+- Technical questions / bug reports: please open an [Issue](https://github.com/hyper-open/aide/issues)
+  so the answer stays searchable for others.
+- Chat / collaboration / licensing: add me on WeChat (scan the QR code, note "GitHub").
+
+<p align="center"><img src="docs/images/wechat-qrcode.jpg" width="220" alt="Author WeChat"></p>
+
 ## License
 
 [MIT](LICENSE)

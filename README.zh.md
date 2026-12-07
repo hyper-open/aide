@@ -261,6 +261,13 @@ ROADMAP.md                后续计划
 欢迎 Issue 和 Pull Request。涉及行为变更的改动，建议先开 Issue 对齐方案。请保持
 RAG / LLM / 业务后台三个边界不变——这个仓库的价值就在于编排层可以在每个边缘被替换。
 
+## 联系作者
+
+- 技术问题 / Bug 反馈：请提 [Issue](https://github.com/hyper-open/aide/issues)，方便沉淀给后来人
+- 交流 / 合作 / 授权：扫码添加微信（备注 GitHub）
+
+<p align="center"><img src="docs/images/wechat-qrcode.jpg" width="220" alt="作者微信"></p>
+
 ## 许可证
 
 [MIT](LICENSE)
