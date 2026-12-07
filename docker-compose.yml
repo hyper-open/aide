@@ -1,4 +1,4 @@
-# 智能客服 Demo · 一键启动
+# Aide · 智客云 —— 智能客服 · 一键启动
 #
 # 说明：
 # - 依赖知识库 rag-app（外部，默认 http://host.docker.internal:8001）与 LLM 网关（host.docker.internal:8317）。
@@ -6,10 +6,10 @@
 # - 环境变量通过 .env 注入（LLM_API_KEY 等），不要把密钥写进仓库。
 
 services:
-  chatbot:
+  aide:
     build: .
-    image: chatbot-ai:latest
-    container_name: chatbot-ai
+    image: aide:latest
+    container_name: aide
     ports:
       - "127.0.0.1:8010:8010"
     environment:
@@ -17,16 +17,16 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:8317/v1}
       LLM_MODEL: ${LLM_MODEL:-deepseek-v4-flash}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      REDIS_URL: ${REDIS_URL:-redis://chatbot-redis:6379/0}
+      REDIS_URL: ${REDIS_URL:-redis://aide-redis:6379/0}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      - chatbot-redis
+      - aide-redis
     restart: unless-stopped
 
-  chatbot-redis:
+  aide-redis:
     image: redis:7-alpine
-    container_name: chatbot-redis
+    container_name: aide-redis
     # 仅内部网络访问，不暴露到宿主机（避免与已有 redis 冲突）
     expose:
       - "6379"

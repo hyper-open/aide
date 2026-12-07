@@ -1,11 +1,11 @@
-# 智能客服 Demo
+# Aide · 智客云
 
 [![GitLab](https://img.shields.io/badge/GitLab-hyper--business%2Fchatbot--ai-FC6D26?logo=gitlab&logoColor=white)](https://gitlab.com/hyper-business/chatbot-ai)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![License](https://img.shields.io/badge/License-Private-lightgrey)](#)
 
-> **智能客服 Demo** —— 基于 RAG 知识库 + 大模型的 AI 客服系统：知识问答、引用溯源、业务工具调用、意图路由、转人工、流式输出、会话持久化与多租户，一体化的"AI 优先、人工兜底"全渠道客服底座。
+> **Aide（智客云）** —— 基于 RAG 知识库 + 大模型的 AI 客服系统：知识问答、引用溯源、业务工具调用、意图路由、转人工、流式输出、会话持久化与多租户，一体化的"AI 优先、人工兜底"全渠道客服底座。
 
 把本地 Docker 里的 **Agentic RAG 知识库**（`rag-app`）包装成可运行的智能客服：
 知识问答 + 引用溯源 + **工具调用（查订单/物流/退款/建工单）** + 意图路由 + 转人工 + 流式输出 + **会话持久化** + **多租户**。
@@ -86,7 +86,6 @@ app/
   integrations/          rag_client / llm_client
   static/index.html      网页 Widget
 docs/                    方案文档 + 任务拆解
-patches/                 知识库侧修复记录
 ```
 
 ## 已知局限 / 下一步

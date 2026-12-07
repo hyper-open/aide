@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     await wanbao_client.aclose()
 
 
-app = FastAPI(title="智能客服 · 打通 Demo", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Aide · 智客云 智能客服", version="0.1.0", lifespan=lifespan)
 app.include_router(chat_router)
 
 
