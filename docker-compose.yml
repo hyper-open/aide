@@ -18,6 +18,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-deepseek-v4-flash}
       LLM_API_KEY: ${LLM_API_KEY:-}
       REDIS_URL: ${REDIS_URL:-redis://aide-redis:6379/0}
+      BILLING_BASE_URL: ${BILLING_BASE_URL:-http://host.docker.internal:8001}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

@@ -2,10 +2,10 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# 国内镜像加速（可按需调整）
-ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
-    PIP_TRUSTED_HOST=mirrors.aliyun.com \
-    PYTHONUNBUFFERED=1 \
+# 默认使用官方 PyPI；如需国内镜像，取消下面两行注释
+# ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/ \
+#     PIP_TRUSTED_HOST=mirrors.aliyun.com
+ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 COPY requirements.txt .
